@@ -193,7 +193,6 @@ function init3D() {
     ? new THREE.MeshBasicMaterial({ color: 0x17171b })
     : new THREE.MeshStandardMaterial({ color: 0x17171b, roughness: 0.55, metalness: 0.05 });
   const stickerGeo = lite ? new THREE.PlaneGeometry(0.9, 0.9) : roundedRect(0.8, 0.11);
-  const hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
   const stickerMats = {};
   for (const f of FACE_ORDER) {
     stickerMats[f] = lite
@@ -210,9 +209,8 @@ function init3D() {
     stickers.length = 0;
     for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
       if (x === 0 && y === 0 && z === 0) continue;
-      const cubie = new THREE.Mesh(bodyGeo, bodyMat);
+      const cubie = lite ? new THREE.Group() : new THREE.Mesh(bodyGeo, bodyMat);
       cubie.position.set(x, y, z);
-      if (lite) cubie.material = hiddenMat;
       for (const f of FACE_ORDER) {
         const n = FACE_INFO[f].n;
         if (n[0] * x + n[1] * y + n[2] * z !== 1) continue;
