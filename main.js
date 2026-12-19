@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { SVGRenderer } from 'three/addons/renderers/SVGRenderer.js';
 import { FACE_ORDER, FACE_INFO, SLOTS, moveSpec, det, identity } from './cube.js';
 
 window.addEventListener('error', (e) => showErr(e.message));
@@ -146,7 +147,17 @@ const stage = document.getElementById('stage');
 
 function init3D() {
   /* ---------- scene ---------- */
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  let lite = false;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  } catch (err) {
+    // no WebGL: draw with SVG instead (simpler shapes)
+    lite = true;
+    renderer = new SVGRenderer();
+    renderer.setClearColor(0xf6f6f4);
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.touchAction = 'none';
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   stage.appendChild(renderer.domElement);
   const dom = renderer.domElement;
@@ -155,7 +166,8 @@ function init3D() {
   camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
   camera.position.set(5.6, 4.6, 7.2);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9a9a, 1.5));
+  if (lite) scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+  else scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9a9a, 1.5));
   const sun = new THREE.DirectionalLight(0xffffff, 1.3);
   sun.position.set(4, 8, 6);
   scene.add(sun);
@@ -176,12 +188,16 @@ function init3D() {
     return new THREE.ShapeGeometry(sh, 6);
   }
 
-  const bodyGeo = new RoundedBoxGeometry(0.96, 0.96, 0.96, 3, 0.09);
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x17171b, roughness: 0.55, metalness: 0.05 });
-  const stickerGeo = roundedRect(0.8, 0.11);
+  const bodyGeo = lite ? new THREE.BoxGeometry(0.96, 0.96, 0.96) : new RoundedBoxGeometry(0.96, 0.96, 0.96, 3, 0.09);
+  const bodyMat = lite
+    ? new THREE.MeshBasicMaterial({ color: 0x17171b })
+    : new THREE.MeshStandardMaterial({ color: 0x17171b, roughness: 0.55, metalness: 0.05 });
+  const stickerGeo = lite ? new THREE.PlaneGeometry(0.82, 0.82) : roundedRect(0.8, 0.11);
   const stickerMats = {};
   for (const f of FACE_ORDER) {
-    stickerMats[f] = new THREE.MeshStandardMaterial({ color: FACE_INFO[f].color, roughness: 0.35, metalness: 0.0 });
+    stickerMats[f] = lite
+      ? new THREE.MeshBasicMaterial({ color: FACE_INFO[f].color })
+      : new THREE.MeshStandardMaterial({ color: FACE_INFO[f].color, roughness: 0.35, metalness: 0.0 });
   }
 
   let cubies = [];
@@ -200,7 +216,7 @@ function init3D() {
         if (n[0] * x + n[1] * y + n[2] * z !== 1) continue;
         const st = new THREE.Mesh(stickerGeo, stickerMats[f]);
         const nv = new THREE.Vector3(...n);
-        st.position.copy(nv).multiplyScalar(0.483);
+        st.position.copy(nv).multiplyScalar(lite ? 0.5 : 0.483);
         st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nv);
         st.userData.localNormal = nv.clone();
         st.userData.cubie = cubie;
@@ -341,10 +357,12 @@ function init3D() {
   });
 
   window.__cube = { turn: (a, l, q) => turn(a, l, q) };
-  renderer.setAnimationLoop(() => {
+  const frame = () => {
     controls.update();
     renderer.render(scene, camera);
-  });
+  };
+  if (renderer.setAnimationLoop) renderer.setAnimationLoop(frame);
+  else (function loop() { frame(); requestAnimationFrame(loop); })();
 }
 
 function resize() {
@@ -364,7 +382,7 @@ try {
   renderer = null;
   const msg = document.createElement('div');
   msg.className = 'nogl';
-  msg.textContent = '這個瀏覽器無法顯示 3D（WebGL）';
+  msg.textContent = '這個瀏覽器無法顯示 3D';
   stage.appendChild(msg);
   showErr(String(e && e.message || e));
 }
