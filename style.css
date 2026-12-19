@@ -11,7 +11,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
 main { display: flex; height: 100vh; height: 100dvh; }
-#stage { position: relative; flex: 1; min-width: 0; touch-action: none; }
+#stage { -webkit-user-select: none; user-select: none; position: relative; flex: 1; min-width: 0; touch-action: none; }
 #stage canvas, #stage svg { display: block; width: 100%; height: 100%; touch-action: none; }
 #reset {
   position: absolute; left: 16px; top: 16px; z-index: 2;
@@ -49,7 +49,7 @@ main { display: flex; height: 100vh; height: 100dvh; }
 .det b.neg { color: var(--neg); }
 .det b.pos { color: var(--pos); }
 #pwrap { width: 100%; }
-#pmat { width: 100%; display: block; cursor: crosshair; touch-action: none; }
+#pmat { -webkit-user-select: none; user-select: none; width: 100%; display: block; cursor: crosshair; touch-action: none; }
 .hover { margin-top: 8px; font-family: ui-monospace, Menlo, monospace; font-size: 15px; color: var(--ink); min-height: 20px; }
 
 #err { position: absolute; left: 16px; bottom: 12px; right: 16px; color: #d62839; font: 12px ui-monospace, Menlo, monospace; z-index: 2; }

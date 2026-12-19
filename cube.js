@@ -115,7 +115,7 @@ const NAMES = {
 };
 export function moveName(axis, layer, q) {
   const [letter, base] = NAMES[axis][String(layer)];
-  return letter + (q === base ? '' : '′');
+  return letter + (q === base ? '' : "'");
 }
 
 export { dot };
