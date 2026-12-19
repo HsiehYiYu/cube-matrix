@@ -165,6 +165,8 @@ function init3D() {
   const scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
   camera.position.set(5.6, 4.6, 7.2);
+  const camHash = /cam=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(location.hash);
+  if (camHash) camera.position.set(+camHash[1], +camHash[2], +camHash[3]);
 
   if (lite) scene.add(new THREE.AmbientLight(0xffffff, 0.9));
   else scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9a9a, 1.5));
