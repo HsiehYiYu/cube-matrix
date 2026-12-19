@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>cube-matrix</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<main>
+  <section id="stage">
+    <button id="reset" type="button">重置</button>
+  </section>
+  <aside id="panel">
+    <div class="move"><span class="k">上一步</span><span id="moveName">—</span></div>
+
+    <div class="block">
+      <div class="title">旋轉矩陣 R</div>
+      <div class="rrow">
+        <div id="rmat" class="mat3"></div>
+        <div class="det">det(R) = <b id="detR">1</b></div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="title">排列矩陣 P <span class="dim">48 × 48</span></div>
+      <div class="det big">det(P) = <b id="detP">1</b></div>
+      <div id="pwrap"><canvas id="pmat"></canvas></div>
+      <div id="hover" class="hover">&nbsp;</div>
+    </div>
+  </aside>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
