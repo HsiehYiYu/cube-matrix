@@ -84,6 +84,7 @@ dom.addEventListener('pointerdown', (e) => {
   const hit = pick(e);
   if (!hit) return;
   controls.enabled = false;
+  try { dom.setPointerCapture(e.pointerId); } catch (_) {}
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, done: false };
 });
 
