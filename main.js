@@ -3,201 +3,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { FACE_ORDER, FACE_INFO, SLOTS, moveSpec, det, identity } from './cube.js';
 
-/* ---------- scene ---------- */
-const stage = document.getElementById('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-stage.appendChild(renderer.domElement);
-const dom = renderer.domElement;
-
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-camera.position.set(5.6, 4.6, 7.2);
-
-scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9a9a, 1.5));
-const sun = new THREE.DirectionalLight(0xffffff, 1.3);
-sun.position.set(4, 8, 6);
-scene.add(sun);
-const fill = new THREE.DirectionalLight(0xffffff, 0.45);
-fill.position.set(-6, -3, -4);
-scene.add(fill);
-
-const cubeGroup = new THREE.Group();
-scene.add(cubeGroup);
-
-function roundedRect(size, r) {
-  const s = size / 2, sh = new THREE.Shape();
-  sh.moveTo(-s + r, -s);
-  sh.lineTo(s - r, -s); sh.quadraticCurveTo(s, -s, s, -s + r);
-  sh.lineTo(s, s - r); sh.quadraticCurveTo(s, s, s - r, s);
-  sh.lineTo(-s + r, s); sh.quadraticCurveTo(-s, s, -s, s - r);
-  sh.lineTo(-s, -s + r); sh.quadraticCurveTo(-s, -s, -s + r, -s);
-  return new THREE.ShapeGeometry(sh, 6);
+window.addEventListener('error', (e) => showErr(e.message));
+window.addEventListener('unhandledrejection', (e) => showErr(String(e.reason)));
+function showErr(msg) {
+  const el = document.getElementById('err');
+  if (el) { el.textContent = msg; el.hidden = false; }
 }
-
-const bodyGeo = new RoundedBoxGeometry(0.96, 0.96, 0.96, 3, 0.09);
-const bodyMat = new THREE.MeshStandardMaterial({ color: 0x17171b, roughness: 0.55, metalness: 0.05 });
-const stickerGeo = roundedRect(0.8, 0.11);
-const stickerMats = {};
-for (const f of FACE_ORDER) {
-  stickerMats[f] = new THREE.MeshStandardMaterial({ color: FACE_INFO[f].color, roughness: 0.35, metalness: 0.0 });
-}
-
-let cubies = [];
-const stickers = [];
-
-function buildCube() {
-  for (const c of cubies) cubeGroup.remove(c);
-  cubies = [];
-  stickers.length = 0;
-  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
-    if (x === 0 && y === 0 && z === 0) continue;
-    const cubie = new THREE.Mesh(bodyGeo, bodyMat);
-    cubie.position.set(x, y, z);
-    for (const f of FACE_ORDER) {
-      const n = FACE_INFO[f].n;
-      if (n[0] * x + n[1] * y + n[2] * z !== 1) continue;
-      const st = new THREE.Mesh(stickerGeo, stickerMats[f]);
-      const nv = new THREE.Vector3(...n);
-      st.position.copy(nv).multiplyScalar(0.483);
-      st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nv);
-      st.userData.localNormal = nv.clone();
-      st.userData.cubie = cubie;
-      cubie.add(st);
-      stickers.push(st);
-    }
-    cubeGroup.add(cubie);
-    cubies.push(cubie);
-  }
-}
-buildCube();
-
-/* ---------- controls ---------- */
-const raycaster = new THREE.Raycaster();
-const ndc = new THREE.Vector2();
-let drag = null;
-let animating = false;
-
-// registered before OrbitControls so it can switch them off for cube drags
-dom.addEventListener('pointerdown', (e) => {
-  if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-  const hit = pick(e);
-  if (!hit) return;
-  controls.enabled = false;
-  try { dom.setPointerCapture(e.pointerId); } catch (_) {}
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, done: false };
-});
-
-const controls = new OrbitControls(camera, dom);
-controls.enableDamping = true;
-controls.enablePan = false;
-controls.minDistance = 6;
-controls.maxDistance = 18;
-controls.rotateSpeed = 0.8;
-
-dom.addEventListener('pointermove', (e) => {
-  if (!drag || drag.id !== e.pointerId || drag.done) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (Math.hypot(dx, dy) < 10) return;
-  drag.done = true;
-  if (!animating) decideMove(drag.hit, dx, dy);
-});
-function endDrag(e) {
-  if (!drag || drag.id !== e.pointerId) return;
-  drag = null;
-  controls.enabled = true;
-}
-dom.addEventListener('pointerup', endDrag);
-dom.addEventListener('pointercancel', endDrag);
-
-function pick(e) {
-  const r = dom.getBoundingClientRect();
-  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(cubies, true);
-  if (!hits.length) return null;
-  const h = hits[0];
-  const cubie = h.object.userData.cubie || h.object;
-  let normal;
-  if (h.object.userData.localNormal) {
-    normal = h.object.userData.localNormal.clone().applyQuaternion(cubie.quaternion);
-  } else {
-    // body hit: use the largest component of the hit point's offset from cubie center
-    const d = h.point.clone().sub(cubie.position);
-    const ax = ['x', 'y', 'z'].reduce((a, b) => (Math.abs(d[a]) >= Math.abs(d[b]) ? a : b));
-    normal = new THREE.Vector3(); normal[ax] = Math.sign(d[ax]);
-  }
-  normal.set(Math.round(normal.x), Math.round(normal.y), Math.round(normal.z));
-  const pos = cubie.position.clone().round();
-  return { point: h.point.clone(), normal, pos };
-}
-
-function toScreen(v) {
-  const p = v.clone().project(camera);
-  const r = dom.getBoundingClientRect();
-  return new THREE.Vector2((p.x + 1) / 2 * r.width, (1 - p.y) / 2 * r.height);
-}
-
-function decideMove(hit, dx, dy) {
-  const n = hit.normal;
-  const dragDir = new THREE.Vector2(dx, dy).normalize();
-  const p0 = toScreen(hit.point);
-  let best = null;
-  for (const t of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-    const tv = new THREE.Vector3(...t);
-    if (Math.abs(tv.dot(n)) > 0.5) continue;
-    const s = toScreen(hit.point.clone().addScaledVector(tv, 0.5)).sub(p0);
-    if (s.length() < 1e-6) continue;
-    const score = s.normalize().dot(dragDir);
-    if (!best || score > best.score) best = { score, tv };
-  }
-  if (!best) return;
-  // rotating +90° about a = n × t moves the touched surface point along t
-  const a = new THREE.Vector3().crossVectors(n, best.tv);
-  const comps = [a.x, a.y, a.z];
-  const axis = comps.findIndex((v) => Math.abs(v) > 0.5);
-  const q = Math.sign(comps[axis]);
-  const layer = Math.round([hit.pos.x, hit.pos.y, hit.pos.z][axis]);
-  turn(axis, layer, q);
-}
-
-/* ---------- turning ---------- */
-const AXIS_VEC = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
-
-function turn(axis, layer, q) {
-  animating = true;
-  const pivot = new THREE.Group();
-  cubeGroup.add(pivot);
-  const k = ['x', 'y', 'z'][axis];
-  const moving = cubies.filter((c) => Math.round(c.position[k]) === layer);
-  for (const c of moving) pivot.attach(c);
-  const target = q * Math.PI / 2;
-  const start = performance.now(), dur = 230;
-  function step(now) {
-    const t = Math.min(1, (now - start) / dur);
-    const e = 1 - Math.pow(1 - t, 3);
-    pivot.quaternion.setFromAxisAngle(AXIS_VEC[axis], target * e);
-    if (t < 1) { requestAnimationFrame(step); return; }
-    for (const c of moving) {
-      cubeGroup.attach(c);
-      c.position.round();
-      const m = new THREE.Matrix4().makeRotationFromQuaternion(c.quaternion);
-      const el = m.elements;
-      for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10]) el[i] = Math.round(el[i]);
-      c.quaternion.setFromRotationMatrix(m);
-    }
-    cubeGroup.remove(pivot);
-    animating = false;
-    showMove(moveSpec(axis, layer, q));
-  }
-  requestAnimationFrame(step);
-}
-
-document.getElementById('reset').addEventListener('click', () => {
-  if (animating) return;
-  buildCube();
-  showMove(null);
-});
 
 /* ---------- panel ---------- */
 const $ = (id) => document.getElementById(id);
@@ -328,24 +139,236 @@ pc.addEventListener('pointermove', onHover);
 pc.addEventListener('pointerdown', onHover);
 pc.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hoverCell = null; $('hover').innerHTML = '&nbsp;'; drawP(); } });
 
-/* ---------- resize & loop ---------- */
+
+/* ---------- 3D ---------- */
+let renderer = null, camera = null, controls = null;
+const stage = document.getElementById('stage');
+
+function init3D() {
+  /* ---------- scene ---------- */
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  stage.appendChild(renderer.domElement);
+  const dom = renderer.domElement;
+
+  const scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  camera.position.set(5.6, 4.6, 7.2);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9a9a, 1.5));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.3);
+  sun.position.set(4, 8, 6);
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.45);
+  fill.position.set(-6, -3, -4);
+  scene.add(fill);
+
+  const cubeGroup = new THREE.Group();
+  scene.add(cubeGroup);
+
+  function roundedRect(size, r) {
+    const s = size / 2, sh = new THREE.Shape();
+    sh.moveTo(-s + r, -s);
+    sh.lineTo(s - r, -s); sh.quadraticCurveTo(s, -s, s, -s + r);
+    sh.lineTo(s, s - r); sh.quadraticCurveTo(s, s, s - r, s);
+    sh.lineTo(-s + r, s); sh.quadraticCurveTo(-s, s, -s, s - r);
+    sh.lineTo(-s, -s + r); sh.quadraticCurveTo(-s, -s, -s + r, -s);
+    return new THREE.ShapeGeometry(sh, 6);
+  }
+
+  const bodyGeo = new RoundedBoxGeometry(0.96, 0.96, 0.96, 3, 0.09);
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x17171b, roughness: 0.55, metalness: 0.05 });
+  const stickerGeo = roundedRect(0.8, 0.11);
+  const stickerMats = {};
+  for (const f of FACE_ORDER) {
+    stickerMats[f] = new THREE.MeshStandardMaterial({ color: FACE_INFO[f].color, roughness: 0.35, metalness: 0.0 });
+  }
+
+  let cubies = [];
+  const stickers = [];
+
+  function buildCube() {
+    for (const c of cubies) cubeGroup.remove(c);
+    cubies = [];
+    stickers.length = 0;
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+      if (x === 0 && y === 0 && z === 0) continue;
+      const cubie = new THREE.Mesh(bodyGeo, bodyMat);
+      cubie.position.set(x, y, z);
+      for (const f of FACE_ORDER) {
+        const n = FACE_INFO[f].n;
+        if (n[0] * x + n[1] * y + n[2] * z !== 1) continue;
+        const st = new THREE.Mesh(stickerGeo, stickerMats[f]);
+        const nv = new THREE.Vector3(...n);
+        st.position.copy(nv).multiplyScalar(0.483);
+        st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nv);
+        st.userData.localNormal = nv.clone();
+        st.userData.cubie = cubie;
+        cubie.add(st);
+        stickers.push(st);
+      }
+      cubeGroup.add(cubie);
+      cubies.push(cubie);
+    }
+  }
+  buildCube();
+
+  /* ---------- controls ---------- */
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let drag = null;
+  let animating = false;
+
+  // registered before OrbitControls so it can switch them off for cube drags
+  dom.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    const hit = pick(e);
+    if (!hit) return;
+    controls.enabled = false;
+    try { dom.setPointerCapture(e.pointerId); } catch (_) {}
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, hit, done: false };
+  });
+
+  controls = new OrbitControls(camera, dom);
+  controls.enableDamping = true;
+  controls.enablePan = false;
+  controls.minDistance = 6;
+  controls.maxDistance = 18;
+  controls.rotateSpeed = 0.8;
+
+  dom.addEventListener('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId || drag.done) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) < 10) return;
+    drag.done = true;
+    if (!animating) decideMove(drag.hit, dx, dy);
+  });
+  function endDrag(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    drag = null;
+    controls.enabled = true;
+  }
+  dom.addEventListener('pointerup', endDrag);
+  dom.addEventListener('pointercancel', endDrag);
+
+  function pick(e) {
+    const r = dom.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects(cubies, true);
+    if (!hits.length) return null;
+    const h = hits[0];
+    const cubie = h.object.userData.cubie || h.object;
+    let normal;
+    if (h.object.userData.localNormal) {
+      normal = h.object.userData.localNormal.clone().applyQuaternion(cubie.quaternion);
+    } else {
+      // body hit: use the largest component of the hit point's offset from cubie center
+      const d = h.point.clone().sub(cubie.position);
+      const ax = ['x', 'y', 'z'].reduce((a, b) => (Math.abs(d[a]) >= Math.abs(d[b]) ? a : b));
+      normal = new THREE.Vector3(); normal[ax] = Math.sign(d[ax]);
+    }
+    normal.set(Math.round(normal.x), Math.round(normal.y), Math.round(normal.z));
+    const pos = cubie.position.clone().round();
+    return { point: h.point.clone(), normal, pos };
+  }
+
+  function toScreen(v) {
+    const p = v.clone().project(camera);
+    const r = dom.getBoundingClientRect();
+    return new THREE.Vector2((p.x + 1) / 2 * r.width, (1 - p.y) / 2 * r.height);
+  }
+
+  function decideMove(hit, dx, dy) {
+    const n = hit.normal;
+    const dragDir = new THREE.Vector2(dx, dy).normalize();
+    const p0 = toScreen(hit.point);
+    let best = null;
+    for (const t of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      const tv = new THREE.Vector3(...t);
+      if (Math.abs(tv.dot(n)) > 0.5) continue;
+      const s = toScreen(hit.point.clone().addScaledVector(tv, 0.5)).sub(p0);
+      if (s.length() < 1e-6) continue;
+      const score = s.normalize().dot(dragDir);
+      if (!best || score > best.score) best = { score, tv };
+    }
+    if (!best) return;
+    // rotating +90° about a = n × t moves the touched surface point along t
+    const a = new THREE.Vector3().crossVectors(n, best.tv);
+    const comps = [a.x, a.y, a.z];
+    const axis = comps.findIndex((v) => Math.abs(v) > 0.5);
+    const q = Math.sign(comps[axis]);
+    const layer = Math.round([hit.pos.x, hit.pos.y, hit.pos.z][axis]);
+    turn(axis, layer, q);
+  }
+
+  /* ---------- turning ---------- */
+  const AXIS_VEC = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+
+  function turn(axis, layer, q) {
+    animating = true;
+    const pivot = new THREE.Group();
+    cubeGroup.add(pivot);
+    const k = ['x', 'y', 'z'][axis];
+    const moving = cubies.filter((c) => Math.round(c.position[k]) === layer);
+    for (const c of moving) pivot.attach(c);
+    const target = q * Math.PI / 2;
+    const start = performance.now(), dur = 230;
+    function step(now) {
+      const t = Math.min(1, (now - start) / dur);
+      const e = 1 - Math.pow(1 - t, 3);
+      pivot.quaternion.setFromAxisAngle(AXIS_VEC[axis], target * e);
+      if (t < 1) { requestAnimationFrame(step); return; }
+      for (const c of moving) {
+        cubeGroup.attach(c);
+        c.position.round();
+        const m = new THREE.Matrix4().makeRotationFromQuaternion(c.quaternion);
+        const el = m.elements;
+        for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10]) el[i] = Math.round(el[i]);
+        c.quaternion.setFromRotationMatrix(m);
+      }
+      cubeGroup.remove(pivot);
+      animating = false;
+      showMove(moveSpec(axis, layer, q));
+    }
+    requestAnimationFrame(step);
+  }
+
+  document.getElementById('reset').addEventListener('click', () => {
+    if (animating) return;
+    buildCube();
+    showMove(null);
+  });
+
+  window.__cube = { turn: (a, l, q) => turn(a, l, q) };
+  renderer.setAnimationLoop(() => {
+    controls.update();
+    renderer.render(scene, camera);
+  });
+}
+
 function resize() {
-  const w = stage.clientWidth, h = stage.clientHeight;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  if (renderer) {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
   layoutP();
   drawP();
+}
+
+try {
+  init3D();
+} catch (e) {
+  renderer = null;
+  const msg = document.createElement('div');
+  msg.className = 'nogl';
+  msg.textContent = '這個瀏覽器無法顯示 3D（WebGL）';
+  stage.appendChild(msg);
+  showErr(String(e && e.message || e));
 }
 window.addEventListener('resize', resize);
 new ResizeObserver(resize).observe(stage);
 resize();
 showMove(null);
-
-renderer.setAnimationLoop(() => {
-  controls.update();
-  renderer.render(scene, camera);
-});
-
-// expose for testing
-window.__cube = { turn, cubies, isAnimating: () => animating, camera };
