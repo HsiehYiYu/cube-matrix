@@ -4,12 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>cube-matrix</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
+<script>
+window.addEventListener("error", function (e) {
+  var el = document.getElementById("err");
+  if (el) { el.textContent = (e.message || "load error") + (e.filename ? " @ " + e.filename : ""); el.hidden = false; }
+}, true);
+</script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    "three": "./lib/three.module.js",
+    "three/addons/": "./lib/addons/"
   }
 }
 </script>
@@ -39,6 +45,6 @@
     </div>
   </aside>
 </main>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js?v=4"></script>
 </body>
 </html>
